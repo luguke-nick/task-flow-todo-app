@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import type { Database } from '../db/index.js';
+import { canEditListItems, getListAccess } from '../lib/listAccess.js';
 import {
   createItemSchema,
   formatZodError,
@@ -44,18 +45,6 @@ function mapItemRow(row: ItemRow): ItemDto {
   };
 }
 
-async function verifyListOwnership(
-  db: Database,
-  listId: string,
-  userId: string
-): Promise<boolean> {
-  const row = await db.queryOne<{ id: string }>(
-    'SELECT id FROM lists WHERE id = $1 AND user_id = $2',
-    [listId, userId]
-  );
-  return row !== null;
-}
-
 export function createItemsRouter(db: Database): Router {
   const router = Router();
 
@@ -64,8 +53,8 @@ export function createItemsRouter(db: Database): Router {
       const userId = req.user!.id;
       const listId = String(req.params.listId);
 
-      const ownsList = await verifyListOwnership(db, listId, userId);
-      if (!ownsList) {
+      const access = await getListAccess(db, listId, userId);
+      if (!access) {
         res.status(404).json({ error: 'List not found.' });
         return;
       }
@@ -89,9 +78,13 @@ export function createItemsRouter(db: Database): Router {
       const userId = req.user!.id;
       const listId = String(req.params.listId);
 
-      const ownsList = await verifyListOwnership(db, listId, userId);
-      if (!ownsList) {
+      const access = await getListAccess(db, listId, userId);
+      if (!access) {
         res.status(404).json({ error: 'List not found.' });
+        return;
+      }
+      if (!canEditListItems(access.role)) {
+        res.status(403).json({ error: 'You have view-only access to this list.' });
         return;
       }
 
@@ -106,9 +99,10 @@ export function createItemsRouter(db: Database): Router {
         'SELECT MAX(position) AS max_pos FROM items WHERE list_id = $1',
         [listId]
       );
-      const nextPosition = maxPosRow?.max_pos !== null && maxPosRow?.max_pos !== undefined
-        ? Number(maxPosRow.max_pos) + 1
-        : 0;
+      const nextPosition =
+        maxPosRow?.max_pos !== null && maxPosRow?.max_pos !== undefined
+          ? Number(maxPosRow.max_pos) + 1
+          : 0;
 
       const id = crypto.randomUUID();
       const nowIso = new Date().toISOString();
@@ -144,9 +138,13 @@ export function createItemsRouter(db: Database): Router {
       const userId = req.user!.id;
       const listId = String(req.params.listId);
 
-      const ownsList = await verifyListOwnership(db, listId, userId);
-      if (!ownsList) {
+      const access = await getListAccess(db, listId, userId);
+      if (!access) {
         res.status(404).json({ error: 'List not found.' });
+        return;
+      }
+      if (!canEditListItems(access.role)) {
+        res.status(403).json({ error: 'You have view-only access to this list.' });
         return;
       }
 
@@ -189,9 +187,13 @@ export function createItemsRouter(db: Database): Router {
       const userId = req.user!.id;
       const listId = String(req.params.listId);
 
-      const ownsList = await verifyListOwnership(db, listId, userId);
-      if (!ownsList) {
+      const access = await getListAccess(db, listId, userId);
+      if (!access) {
         res.status(404).json({ error: 'List not found.' });
+        return;
+      }
+      if (!canEditListItems(access.role)) {
+        res.status(403).json({ error: 'You have view-only access to this list.' });
         return;
       }
 
@@ -212,15 +214,24 @@ export function createItemsRouter(db: Database): Router {
       const itemId = String(req.params.id);
 
       const existing = await db.queryOne<ItemRow>(
-        `SELECT i.id, i.list_id, i.text, i.is_done, i.due_date, i.position, i.created_at, i.updated_at
-         FROM items i
-         INNER JOIN lists l ON l.id = i.list_id
-         WHERE i.id = $1 AND l.user_id = $2`,
-        [itemId, userId]
+        `SELECT id, list_id, text, is_done, due_date, position, created_at, updated_at
+         FROM items
+         WHERE id = $1`,
+        [itemId]
       );
 
       if (!existing) {
         res.status(404).json({ error: 'Item not found.' });
+        return;
+      }
+
+      const access = await getListAccess(db, existing.list_id, userId);
+      if (!access) {
+        res.status(404).json({ error: 'Item not found.' });
+        return;
+      }
+      if (!canEditListItems(access.role)) {
+        res.status(403).json({ error: 'You have view-only access to this list.' });
         return;
       }
 
@@ -277,15 +288,22 @@ export function createItemsRouter(db: Database): Router {
       const itemId = String(req.params.id);
 
       const existing = await db.queryOne<{ id: string; list_id: string }>(
-        `SELECT i.id, i.list_id
-         FROM items i
-         INNER JOIN lists l ON l.id = i.list_id
-         WHERE i.id = $1 AND l.user_id = $2`,
-        [itemId, userId]
+        'SELECT id, list_id FROM items WHERE id = $1',
+        [itemId]
       );
 
       if (!existing) {
         res.status(404).json({ error: 'Item not found.' });
+        return;
+      }
+
+      const access = await getListAccess(db, existing.list_id, userId);
+      if (!access) {
+        res.status(404).json({ error: 'Item not found.' });
+        return;
+      }
+      if (!canEditListItems(access.role)) {
+        res.status(403).json({ error: 'You have view-only access to this list.' });
         return;
       }
 

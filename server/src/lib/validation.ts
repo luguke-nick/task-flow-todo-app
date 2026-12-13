@@ -35,6 +35,43 @@ export const loginSchema = z.object({
     .min(1, 'Password is required.'),
 });
 
+export const forgotPasswordSchema = z.object({
+  email: z
+    .string({ required_error: 'Email is required.' })
+    .trim()
+    .min(1, 'Email is required.')
+    .email('Please enter a valid email address.')
+    .transform((v) => v.toLowerCase()),
+});
+
+export const resetPasswordSchema = z.object({
+  token: z
+    .string({ required_error: 'Reset token is required.' })
+    .trim()
+    .min(1, 'Reset token is required.'),
+  password: z
+    .string({ required_error: 'New password is required.' })
+    .min(1, 'New password is required.')
+    .min(8, 'Password must be at least 8 characters long.')
+    .max(128, 'Password must be 128 characters or fewer.'),
+});
+
+export const shareRoleSchema = z.enum(['editor', 'viewer']);
+
+export const shareListSchema = z.object({
+  email: z
+    .string({ required_error: 'Email is required.' })
+    .trim()
+    .min(1, 'Email is required.')
+    .email('Please enter a valid email address.')
+    .transform((v) => v.toLowerCase()),
+  role: shareRoleSchema.optional().default('editor'),
+});
+
+export const updateShareSchema = z.object({
+  role: shareRoleSchema,
+});
+
 export const listNameSchema = z.object({
   name: z
     .string({ required_error: 'List name is required.' })

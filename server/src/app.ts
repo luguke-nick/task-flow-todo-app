@@ -10,6 +10,7 @@ import { createRequireAuth } from './middleware/requireAuth.js';
 import { createAuthRouter } from './routes/auth.js';
 import { createItemsRouter } from './routes/items.js';
 import { createListsRouter } from './routes/lists.js';
+import { createSharesRouter } from './routes/shares.js';
 
 export interface CreateAppOptions {
   db: Database;
@@ -17,6 +18,9 @@ export interface CreateAppOptions {
   sessionTtlDays: number;
   isProduction: boolean;
   clientOrigin: string;
+  appUrl?: string | null;
+  resendApiKey?: string | null;
+  emailFrom?: string;
   disableRateLimit?: boolean;
   serveStatic?: boolean;
 }
@@ -28,6 +32,9 @@ export function createApp(options: CreateAppOptions): express.Express {
     sessionTtlDays,
     isProduction,
     clientOrigin,
+    appUrl = null,
+    resendApiKey = null,
+    emailFrom = 'TaskFlow <onboarding@resend.dev>',
     disableRateLimit = false,
     serveStatic = true,
   } = options;

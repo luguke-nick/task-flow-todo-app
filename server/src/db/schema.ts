@@ -38,6 +38,25 @@ export async function initializeSchema(db: Database): Promise<void> {
       updated_at TEXT NOT NULL
     )`,
     `CREATE INDEX IF NOT EXISTS idx_items_list_id ON items(list_id)`,
+    `CREATE TABLE IF NOT EXISTS password_reset_tokens (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      token_hash TEXT NOT NULL UNIQUE,
+      expires_at TEXT NOT NULL,
+      used_at TEXT,
+      created_at TEXT NOT NULL
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_reset_tokens_user_id ON password_reset_tokens(user_id)`,
+    `CREATE TABLE IF NOT EXISTS list_shares (
+      id TEXT PRIMARY KEY,
+      list_id TEXT NOT NULL REFERENCES lists(id) ON DELETE CASCADE,
+      shared_with_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      role TEXT NOT NULL DEFAULT 'editor',
+      created_at TEXT NOT NULL,
+      UNIQUE(list_id, shared_with_user_id)
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_list_shares_list_id ON list_shares(list_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_list_shares_user_id ON list_shares(shared_with_user_id)`,
   ];
 
   for (const sql of statements) {

@@ -10,6 +10,9 @@ export interface AppConfig {
   databaseUrl: string | null;
   sqlitePath: string;
   clientOrigin: string;
+  appUrl: string | null;
+  resendApiKey: string | null;
+  emailFrom: string;
   sessionTtlDays: number;
   seedDemoUser: boolean;
 }
@@ -39,6 +42,9 @@ export const config: AppConfig = {
   databaseUrl: process.env.DATABASE_URL?.trim() || null,
   sqlitePath: process.env.SQLITE_PATH?.trim() || path.resolve(process.cwd(), 'data', 'taskflow.db'),
   clientOrigin: process.env.CLIENT_ORIGIN?.trim() || 'http://localhost:5173',
+  appUrl: process.env.APP_URL?.trim() || null,
+  resendApiKey: process.env.RESEND_API_KEY?.trim() || null,
+  emailFrom: process.env.EMAIL_FROM?.trim() || 'TaskFlow <onboarding@resend.dev>',
   sessionTtlDays: Number(process.env.SESSION_TTL_DAYS) || 7,
   seedDemoUser: process.env.SEED_DEMO_USER !== 'false',
 };
