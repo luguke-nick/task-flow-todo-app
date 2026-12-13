@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: taskflow-todo-app
+    runtime: node
+    plan: free
+    buildCommand: npm run install:all && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: SEED_DEMO_USER
+        value: "true"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: taskflow-db
+          property: connectionString
+
+databases:
+  - name: taskflow-db
+    plan: free
