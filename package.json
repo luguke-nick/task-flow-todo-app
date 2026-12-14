@@ -4,7 +4,7 @@
   "private": true,
   "description": "Full-stack multi-user To-Do List web application with authentication, server-side persistence, and real-time list management.",
   "scripts": {
-    "install:all": "npm install && npm --prefix server install && npm --prefix client install",
+    "install:all": "npm install --include=dev && npm --prefix client install --inlude=dev && npm --prefix client install --include=dev && npm --prefix server install --include=dev",
     "dev": "concurrently -n API,WEB -c cyan,magenta \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
     "build": "npm --prefix client run build && npm --prefix server run build",
     "start": "npm --prefix server run start",
