@@ -168,8 +168,7 @@ export function ResetPasswordPage() {
     setSubmitting(true);
     try {
       await api.auth.resetPassword({ token, newPassword });
-      window.history.replaceState(null, '', '/');
-      window.dispatchEvent(new PopStateEvent('popstate'));
+      window.location.assign('/');
     } catch (err) {
       setError(
         err instanceof ApiError

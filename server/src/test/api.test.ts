@@ -25,7 +25,7 @@ describe('TaskFlow API Integration & Security Tests', () => {
   async function requestReset(
     app: ReturnType<typeof createApp>,
     email: string
-  ): Promise<{ token: string; body: { message: string } }> {
+  ): Promise<{ token: string; body: { message: string; [key: string]: unknown } }> {
     const log = vi.spyOn(console, 'info').mockImplementation(() => {});
     vi.stubEnv('NODE_ENV', 'development');
     try {
