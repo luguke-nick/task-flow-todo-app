@@ -3,11 +3,6 @@ export interface MailerConfig {
   emailFrom: string;
 }
 
-export interface SendResetEmailResult {
-  deliveredViaEmail: boolean;
-  previewUrl?: string;
-}
-
 export async function sendPasswordResetEmail(
   options: {
     toEmail: string;
@@ -15,7 +10,7 @@ export async function sendPasswordResetEmail(
     resetUrl: string;
   },
   mailerConfig: MailerConfig
-): Promise<SendResetEmailResult> {
+): Promise<void> {
   const { toEmail, displayName, resetUrl } = options;
 
   if (mailerConfig.resendApiKey) {
@@ -51,21 +46,19 @@ export async function sendPasswordResetEmail(
     });
 
     if (!response.ok) {
-      const errorText = await response.text().catch(() => '');
+      const errorText = await response.text();
       throw new Error(`Email delivery failed (${response.status}): ${errorText}`);
     }
 
-    return { deliveredViaEmail: true };
+    return;
   }
 
-  if (process.env.NODE_ENV !== 'test') {
+  if (process.env.NODE_ENV === 'development') {
     console.info(`[mailer] Password reset link for ${toEmail}: ${resetUrl}`);
+    return;
   }
 
-  return {
-    deliveredViaEmail: false,
-    previewUrl: resetUrl,
-  };
+  throw new Error('Email delivery is not configured. Set RESEND_API_KEY before requesting password resets.');
 }
 
 function escapeHtml(str: string): string {

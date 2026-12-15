@@ -69,6 +69,10 @@ export function createApp(options: CreateAppOptions): express.Express {
       sessionSecret,
       sessionTtlDays,
       isProduction,
+      appUrl,
+      clientOrigin,
+      resendApiKey,
+      emailFrom,
       disableRateLimit,
     })
   );

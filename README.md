@@ -16,6 +16,7 @@ TaskFlow is a responsive, multi-user to-do list web application with server-side
   - Sessions persist across page refreshes until explicit logout or expiration (7 days default).
   - Signed-out visitors cannot view or reach list data and are automatically routed to the login screen; all `/api/lists` and `/api/items` endpoints enforce server-side authentication (`401`).
   - Clear field-level and form-level error messages for empty fields, invalid email formats, short passwords, wrong credentials, and duplicate accounts.
+  - Email password reset with single-use, hashed tokens that expire after 30 minutes.
 - **Lists Management**
   - Create new lists, rename lists inline, and delete lists with an accessible confirmation dialog.
   - Each list displays its live open-item count in the sidebar and header.
@@ -84,6 +85,8 @@ npm run typecheck
 npm test
 ```
 
+Password reset links are logged to the server console in development when `RESEND_API_KEY` is unset. Set `APP_URL`, `RESEND_API_KEY`, and `EMAIL_FROM` to deliver reset emails through Resend; the API always returns a generic response to avoid disclosing whether an email is registered.
+
 ### 5. Build and run in production mode locally
 ```bash
 npm run build
@@ -111,6 +114,6 @@ The Express server serves both `/api/*` and the compiled frontend bundle from `c
 ---
 
 ## Known Issues & Notes
-- Password reset by email and OAuth social sign-in are not configured in this build (standard email/password authentication is implemented).
+- OAuth social sign-in is not configured in this build.
 - On free hosting tiers (e.g., Render Free), the instance may cold-start in ~15–30 seconds after periods of inactivity.
 - If running behind a custom reverse proxy, ensure `X-Forwarded-Proto: https` is forwarded (`trust proxy` is enabled on Express so `Secure` session cookies work properly).

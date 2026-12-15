@@ -17,6 +17,11 @@ import {
   signupSchema,
 } from '../lib/validation.js';
 import { sendPasswordResetEmail } from '../lib/mailer.js';
+import {
+  findUserByValidPasswordResetToken,
+  storePasswordResetToken,
+  updatePasswordWithResetToken,
+} from '../db/passwordReset.js';
 import { resolveSessionUser } from '../middleware/requireAuth.js';
 
 interface UserRow {
@@ -94,6 +99,15 @@ export function createAuthRouter(options: {
     legacyHeaders: false,
     skip: () => Boolean(disableRateLimit),
     message: { error: 'Too many authentication attempts. Please wait a few minutes and try again.' },
+  });
+
+  const forgotPasswordLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 5,
+    standardHeaders: true,
+    legacyHeaders: false,
+    skip: () => Boolean(disableRateLimit),
+    message: { error: 'Too many password reset requests. Please wait a few minutes and try again.' },
   });
 
   router.post('/signup', authLimiter, async (req, res, next) => {
@@ -233,7 +247,7 @@ export function createAuthRouter(options: {
     }
   });
 
-  router.post('/forgot-password', authLimiter, async (req, res, next) => {
+  router.post('/forgot-password', forgotPasswordLimiter, async (req, res, next) => {
     try {
       const parsed = forgotPasswordSchema.safeParse(req.body);
       if (!parsed.success) {
@@ -248,49 +262,36 @@ export function createAuthRouter(options: {
         [email]
       );
 
-      let previewUrl: string | undefined;
-
       if (user) {
-        const rawToken = generateSessionToken();
-        const tokenHash = hashSessionToken(rawToken, sessionSecret);
+        const rawToken = crypto.randomBytes(32).toString('base64url');
+        const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
         const now = new Date();
         const expiresAt = new Date(now.getTime() + 30 * 60 * 1000);
 
-        await db.withTransaction(async (tx) => {
-          await tx.execute(
-            'DELETE FROM password_reset_tokens WHERE user_id = $1 AND used_at IS NULL',
-            [user.id]
-          );
-          await tx.execute(
-            `INSERT INTO password_reset_tokens (id, user_id, token_hash, expires_at, created_at)
-             VALUES ($1, $2, $3, $4, $5)`,
-            [crypto.randomUUID(), user.id, tokenHash, expiresAt.toISOString(), now.toISOString()]
-          );
-        });
+        await storePasswordResetToken(db, user.id, tokenHash, expiresAt.toISOString());
 
         const baseUrl =
           appUrl ||
           req.get('origin') ||
           (isProduction && req.get('host') ? `${req.protocol}://${req.get('host')}` : clientOrigin);
-        const resetUrl = `${baseUrl.replace(/\/$/, '')}/?resetToken=${encodeURIComponent(rawToken)}`;
+        const resetUrl = `${baseUrl.replace(/\/$/, '')}/reset-password?token=${encodeURIComponent(rawToken)}`;
 
-        const delivery = await sendPasswordResetEmail(
-          {
-            toEmail: user.email,
-            displayName: user.display_name,
-            resetUrl,
-          },
-          { resendApiKey, emailFrom }
-        );
-
-        if (!delivery.deliveredViaEmail && delivery.previewUrl) {
-          previewUrl = delivery.previewUrl;
+        try {
+          await sendPasswordResetEmail(
+            {
+              toEmail: user.email,
+              displayName: user.display_name,
+              resetUrl,
+            },
+            { resendApiKey, emailFrom }
+          );
+        } catch (err) {
+          console.error('[auth] Password reset email could not be sent:', err);
         }
       }
 
       res.status(200).json({
         message: 'If an account with that email exists, password reset instructions have been sent.',
-        ...(previewUrl ? { previewUrl } : {}),
       });
     } catch (err) {
       next(err);
@@ -306,45 +307,23 @@ export function createAuthRouter(options: {
         return;
       }
 
-      const { token, password } = parsed.data;
-      const tokenHash = hashSessionToken(token, sessionSecret);
+      const { token, newPassword } = parsed.data;
+      const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+      const nowIso = new Date().toISOString();
+      const resetUser = await findUserByValidPasswordResetToken(db, tokenHash, nowIso);
 
-      const resetRow = await db.queryOne<{
-        id: string;
-        user_id: string;
-        expires_at: string;
-        used_at: string | null;
-      }>(
-        `SELECT id, user_id, expires_at, used_at
-         FROM password_reset_tokens
-         WHERE token_hash = $1`,
-        [tokenHash]
-      );
-
-      if (
-        !resetRow ||
-        resetRow.used_at !== null ||
-        new Date(resetRow.expires_at).getTime() <= Date.now()
-      ) {
+      if (!resetUser) {
         res.status(400).json({ error: 'This password reset link is invalid or has expired.' });
         return;
       }
 
-      const newPasswordHash = await hashPassword(password);
-      const nowIso = new Date().toISOString();
+      const newPasswordHash = await hashPassword(newPassword);
+      const updated = await updatePasswordWithResetToken(db, tokenHash, newPasswordHash, new Date().toISOString());
 
-      await db.withTransaction(async (tx) => {
-        await tx.execute('UPDATE users SET password_hash = $1 WHERE id = $2', [
-          newPasswordHash,
-          resetRow.user_id,
-        ]);
-        await tx.execute('UPDATE password_reset_tokens SET used_at = $1 WHERE id = $2', [
-          nowIso,
-          resetRow.id,
-        ]);
-        // Revoke existing sessions so old stolen sessions cannot remain signed in.
-        await tx.execute('DELETE FROM sessions WHERE user_id = $1', [resetRow.user_id]);
-      });
+      if (!updated) {
+        res.status(400).json({ error: 'This password reset link is invalid or has expired.' });
+        return;
+      }
 
       res.status(200).json({
         message: 'Your password has been updated. You can now log in with your new password.',

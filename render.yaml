@@ -11,6 +11,12 @@ services:
         value: production
       - key: SESSION_SECRET
         generateValue: true
+      - key: APP_URL
+        value: https://taskflow-todo-app-h33r.onrender.com
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        value: TaskFlow <onboarding@resend.dev>
       - key: SEED_DEMO_USER
         value: "true"
       - key: DATABASE_URL

@@ -7,7 +7,9 @@ export async function initializeSchema(db: Database): Promise<void> {
       email TEXT NOT NULL UNIQUE,
       display_name TEXT NOT NULL,
       password_hash TEXT NOT NULL,
-      created_at TEXT NOT NULL
+      created_at TEXT NOT NULL,
+      reset_token_hash TEXT,
+      reset_token_expires_at TEXT
     )`,
     `CREATE TABLE IF NOT EXISTS sessions (
       id TEXT PRIMARY KEY,
@@ -62,4 +64,25 @@ export async function initializeSchema(db: Database): Promise<void> {
   for (const sql of statements) {
     await db.execute(sql);
   }
+
+  const existingColumns = new Set(
+    db.dialect === 'postgres'
+      ? (
+          await db.query<{ column_name: string }>(
+            `SELECT column_name FROM information_schema.columns
+             WHERE table_schema = current_schema() AND table_name = 'users'`
+          )
+        ).map((column) => column.column_name)
+      : (await db.query<{ name: string }>('PRAGMA table_info(users)')).map((column) => column.name)
+  );
+
+  if (!existingColumns.has('reset_token_hash')) {
+    await db.execute('ALTER TABLE users ADD COLUMN reset_token_hash TEXT');
+  }
+  if (!existingColumns.has('reset_token_expires_at')) {
+    await db.execute('ALTER TABLE users ADD COLUMN reset_token_expires_at TEXT');
+  }
+  await db.execute(
+    'CREATE UNIQUE INDEX IF NOT EXISTS idx_users_reset_token_hash ON users(reset_token_hash)'
+  );
 }

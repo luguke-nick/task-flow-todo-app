@@ -41,20 +41,21 @@ export const forgotPasswordSchema = z.object({
     .trim()
     .min(1, 'Email is required.')
     .email('Please enter a valid email address.')
+    .max(254, 'Email is too long.')
     .transform((v) => v.toLowerCase()),
-});
+}).strict();
 
 export const resetPasswordSchema = z.object({
   token: z
     .string({ required_error: 'Reset token is required.' })
-    .trim()
-    .min(1, 'Reset token is required.'),
-  password: z
+    .length(43, 'Reset token is invalid.')
+    .regex(/^[A-Za-z0-9_-]+$/, 'Reset token is invalid.'),
+  newPassword: z
     .string({ required_error: 'New password is required.' })
     .min(1, 'New password is required.')
     .min(8, 'Password must be at least 8 characters long.')
     .max(128, 'Password must be 128 characters or fewer.'),
-});
+}).strict();
 
 export const shareRoleSchema = z.enum(['editor', 'viewer']);
 

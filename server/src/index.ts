@@ -22,6 +22,9 @@ async function main(): Promise<void> {
     sessionTtlDays: config.sessionTtlDays,
     isProduction: config.isProduction,
     clientOrigin: config.clientOrigin,
+    appUrl: config.appUrl,
+    resendApiKey: config.resendApiKey,
+    emailFrom: config.emailFrom,
   });
 
   const server = app.listen(config.port, () => {

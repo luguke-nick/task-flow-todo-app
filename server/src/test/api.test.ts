@@ -1,8 +1,10 @@
+import crypto from 'node:crypto';
 import request from 'supertest';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app.js';
 import { createDatabase, type Database } from '../db/index.js';
 import { initializeSchema } from '../db/schema.js';
+import { verifyPassword } from '../lib/auth.js';
 
 describe('TaskFlow API Integration & Security Tests', () => {
   let db: Database;
@@ -14,9 +16,33 @@ describe('TaskFlow API Integration & Security Tests', () => {
       sessionTtlDays: 7,
       isProduction: false,
       clientOrigin: 'http://localhost:5173',
+      appUrl: 'http://localhost:5173',
       disableRateLimit: true,
       serveStatic: false,
     });
+  }
+
+  async function requestReset(
+    app: ReturnType<typeof createApp>,
+    email: string
+  ): Promise<{ token: string; body: { message: string } }> {
+    const log = vi.spyOn(console, 'info').mockImplementation(() => {});
+    vi.stubEnv('NODE_ENV', 'development');
+    try {
+      const response = await request(app).post('/api/auth/forgot-password').send({ email }).expect(200);
+      const logLine = log.mock.calls
+        .map(([message]) => String(message))
+        .find((message) => message.includes('[mailer] Password reset link'));
+      expect(logLine).toBeDefined();
+      const link = logLine?.match(/https?:\/\/\S+/)?.[0];
+      expect(link).toBeDefined();
+      const resetUrl = new URL(link!);
+      expect(resetUrl.pathname).toBe('/reset-password');
+      return { token: resetUrl.searchParams.get('token')!, body: response.body };
+    } finally {
+      log.mockRestore();
+      vi.unstubAllEnvs();
+    }
   }
 
   beforeEach(async () => {
@@ -41,6 +67,92 @@ describe('TaskFlow API Integration & Security Tests', () => {
 
       const createRes = await request(app).post('/api/lists').send({ name: 'Hidden' });
       expect(createRes.status).toBe(401);
+    });
+
+    describe('Password reset', () => {
+      it('returns the same generic response for existing and non-existent email addresses', async () => {
+        const app = buildApp(db);
+        await request(app)
+          .post('/api/auth/signup')
+          .send({ email: 'reset@example.com', password: 'Password123!' })
+          .expect(201);
+
+        const validResponse = await requestReset(app, 'reset@example.com');
+        expect(validResponse.token).toHaveLength(43);
+        const missingResponse = await request(app)
+          .post('/api/auth/forgot-password')
+          .send({ email: 'missing@example.com' })
+          .expect(200);
+
+        expect(validResponse.body).toEqual(missingResponse.body);
+        expect(validResponse.body.message).toMatch(/if an account with that email exists/i);
+        expect(validResponse.body.previewUrl).toBeUndefined();
+      });
+
+      it('rejects invalid and expired reset tokens', async () => {
+        const app = buildApp(db);
+        await request(app)
+          .post('/api/auth/signup')
+          .send({ email: 'expired@example.com', password: 'Password123!' })
+          .expect(201);
+        const { token } = await requestReset(app, 'expired@example.com');
+
+        await request(app)
+          .post('/api/auth/reset-password')
+          .send({ token: 'not-a-token', newPassword: 'NewPassword123!' })
+          .expect(400);
+
+        const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+        await db.execute(
+          'UPDATE users SET reset_token_expires_at = $1 WHERE reset_token_hash = $2',
+          [new Date(Date.now() - 60_000).toISOString(), tokenHash]
+        );
+
+        await request(app)
+          .post('/api/auth/reset-password')
+          .send({ token, newPassword: 'NewPassword123!' })
+          .expect(400);
+      });
+
+      it('updates the password, clears the reset token, and prevents token reuse', async () => {
+        const app = buildApp(db);
+        await request(app)
+          .post('/api/auth/signup')
+          .send({ email: 'change@example.com', password: 'OldPassword123!' })
+          .expect(201);
+        const { token } = await requestReset(app, 'change@example.com');
+
+        await request(app)
+          .post('/api/auth/reset-password')
+          .send({ token, newPassword: 'NewPassword123!' })
+          .expect(200);
+
+        const user = await db.queryOne<{
+          password_hash: string;
+          reset_token_hash: string | null;
+          reset_token_expires_at: string | null;
+        }>(
+          'SELECT password_hash, reset_token_hash, reset_token_expires_at FROM users WHERE email = $1',
+          ['change@example.com']
+        );
+        expect(user).not.toBeNull();
+        expect(user!.reset_token_hash).toBeNull();
+        expect(user!.reset_token_expires_at).toBeNull();
+        expect(await verifyPassword('NewPassword123!', user!.password_hash)).toBe(true);
+
+        await request(app)
+          .post('/api/auth/reset-password')
+          .send({ token, newPassword: 'AnotherPassword123!' })
+          .expect(400);
+        await request(app)
+          .post('/api/auth/login')
+          .send({ email: 'change@example.com', password: 'OldPassword123!' })
+          .expect(401);
+        await request(app)
+          .post('/api/auth/login')
+          .send({ email: 'change@example.com', password: 'NewPassword123!' })
+          .expect(200);
+      });
     });
 
     it('validates empty fields, invalid email, and duplicate accounts on signup', async () => {

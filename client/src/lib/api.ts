@@ -55,6 +55,16 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(body),
       }),
+    forgotPassword: (email: string) =>
+      request<{ message: string }>('/api/auth/forgot-password', {
+        method: 'POST',
+        body: JSON.stringify({ email }),
+      }),
+    resetPassword: (body: { token: string; newPassword: string }) =>
+      request<{ message: string }>('/api/auth/reset-password', {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
     logout: () =>
       request<{ ok: boolean }>('/api/auth/logout', {
         method: 'POST',

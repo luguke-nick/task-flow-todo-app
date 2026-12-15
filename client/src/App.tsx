@@ -3,6 +3,7 @@ import { CheckSquare, Menu, X } from 'lucide-react';
 import { AuthPage } from './components/AuthPage';
 import { ConfirmModal } from './components/ConfirmModal';
 import { ListWorkspace } from './components/ListWorkspace';
+import { ForgotPasswordPage, ResetPasswordPage } from './components/PasswordResetPage';
 import { Sidebar } from './components/Sidebar';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
@@ -310,6 +311,13 @@ function AuthenticatedApp() {
 
 function AppGate() {
   const { user, loading } = useAuth();
+  const [pathname, setPathname] = useState(() => window.location.pathname);
+
+  useEffect(() => {
+    const updatePathname = () => setPathname(window.location.pathname);
+    window.addEventListener('popstate', updatePathname);
+    return () => window.removeEventListener('popstate', updatePathname);
+  }, []);
 
   if (loading) {
     return (
@@ -324,6 +332,8 @@ function AppGate() {
     );
   }
 
+  if (pathname === '/forgot-password') return <ForgotPasswordPage />;
+  if (pathname === '/reset-password') return <ResetPasswordPage />;
   return user ? <AuthenticatedApp /> : <AuthPage />;
 }
 
