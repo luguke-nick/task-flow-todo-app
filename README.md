@@ -4,7 +4,9 @@ TaskFlow is a responsive, multi-user to-do list web application with server-side
 
 ## Live Demo
 - **App URL: ** https://taskflow-todo-app-h33r.onrender.com
-- **Demo / Sign-in:** Use the seeded demo user or register a new account to create, update, and manage tasks.
+- **Demo / Sign-in:** Use the seeded demo user or use the credentials : Email. atf-test@example.com
+                      Password.  AtfReview2026!
+to create, update, and manage tasks.
 
 
 ## What Was Built
